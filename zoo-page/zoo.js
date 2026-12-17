@@ -132,7 +132,7 @@
 
   const mathFields = new Set([
     "expression", "equation", "numerator", "denominator", "polynomial", "transverse_germ",
-    "strict_transform", "generators", "center_ideal", "ideal", "locus_equations", "value",
+    "projective_equation", "strict_transform", "generators", "center_ideal", "ideal", "locus_equations", "value",
   ]);
   const scalar = value => value === null || typeof value !== "object";
   const simpleCell = value => scalar(value) || (Array.isArray(value) && value.every(scalar));
@@ -142,6 +142,7 @@
     if (typeof value === "boolean") return document.createTextNode(value ? "Yes" : "No");
     if (scalar(value)) {
       if (typeof value === "string" && mathFields.has(key)) return typeset(value);
+      if (key === "self_intersection" && isNumeric(value)) return document.createTextNode(signed(value));
       return document.createTextNode(String(value));
     }
     if (!Array.isArray(value)) return fieldList(Object.entries(value));
@@ -156,13 +157,18 @@
       return inline;
     }
     if (value.every(row => row && !Array.isArray(row) && typeof row === "object")) {
-      const keys = [...new Set(value.flatMap(Object.keys))];
-      if (keys.length <= 6 && value.every(row => Object.values(row).every(simpleCell))) {
+      const columns = new Set(value.flatMap(Object.keys));
+      const curves = key === "vertices" && columns.has("genus") && columns.has("self_intersection");
+      if (curves && value.every(row => !row.label || row.label === row.id)) columns.delete("label");
+      const keys = curves ? [...new Set(["id", "self_intersection", "genus", ...columns])] : [...columns];
+      if (curves || (keys.length <= 6 && value.every(row => Object.values(row).every(simpleCell)))) {
         const wrap = el("div", "zoo-grid");
         const table = el("table");
         const head = table.createTHead().insertRow();
         keys.forEach(name => {
-          const cell = el("th", "", fieldLabel(name));
+          const header = curves && name === "id" ? "Divisor"
+            : curves && name === "dimension" ? "Divisor dimension" : fieldLabel(name);
+          const cell = el("th", "", header);
           cell.scope = "col";
           head.append(cell);
         });
@@ -242,7 +248,15 @@
     if (!vertices.length && dual.status === "complete") {
       wrap.append(el("p", "helper", "The exceptional divisor is empty."));
     }
-    wrap.append(fieldFold("vertices", vertices), fieldFold("cells", cells));
+    if (vertices.some(v => "genus" in v && "self_intersection" in v)) {
+      wrap.append(fold("0-dimensional cells · vertices", () => displayValue("vertices", vertices), {open: true}));
+      if (vertices.some(v => v.self_intersection === null || v.genus === null)) {
+        wrap.append(el("p", "helper", "A dash marks an unavailable value. Curves that extend beyond the fibre over the origin have no local self-intersection number."));
+      }
+    } else {
+      wrap.append(fieldFold("vertices", vertices));
+    }
+    wrap.append(fieldFold("cells", cells));
     const extra = remainingFields(dual, ["status", "convention", "reason", "vertices", "cells"]);
     if (extra.length) wrap.append(fieldList(extra));
     return wrap;

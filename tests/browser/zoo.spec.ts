@@ -93,3 +93,17 @@ test("the Zoo link fits the homepage and manual navigation and its logo returns 
     }
   }
 });
+
+test("intrinsic surface vertices show self-intersection and genus", async ({ page }) => {
+  await page.goto("./zoo/?record=mixed-quartic");
+  const graph = page.locator("#zoo-detail .zoo-graph").first();
+  const table = graph.getByRole("table").first();
+  await expect(table.locator("th:nth-child(-n+3)")).toHaveText(["Divisor", "Self-intersection", "Genus"]);
+  await expect(table.locator("td:nth-child(-n+3)")).toHaveText(["E1", "−4", "3"]);
+  await expect(graph.locator(".vertex .weight")).toHaveText("−4 [3]");
+  await expect(graph.locator(".vertex title")).toContainText("self-intersection −4, genus 3");
+  await page.goto("./zoo/?record=whitney-umbrella");
+  await expect(table.locator("td:nth-child(-n+3)")).toHaveText(["E1", "—", "—"]);
+  await expect(graph.getByText(/extend beyond the fibre/)).toBeVisible();
+  await expect(graph.locator(".vertex .weight")).toHaveCount(0);
+});
